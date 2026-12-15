@@ -1,0 +1,18 @@
+import type * as THREE from 'three';
+
+export type FilterId = 'normal' | 'ascii';
+
+export interface StudioFilter {
+  readonly id: FilterId;
+  /** Short label displayed on the top-right filter button (e.g. 'normal', 'ascii') */
+  readonly label: string;
+  render(
+    renderer: THREE.WebGLRenderer,
+    scene: THREE.Scene,
+    camera: THREE.Camera,
+    cssWidth: number,
+    cssHeight: number,
+    dpr: number
+  ): void;
+  dispose?(): void;
+}
