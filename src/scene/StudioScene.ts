@@ -377,13 +377,15 @@ export class StudioScene {
       }
       this.controls.update();
       const activeFilter = this.filters[this.activeFilterIndex];
+      const cameraDistance = this.camera.position.distanceTo(this.controls.target);
       activeFilter.render(
         this.renderer,
         this.scene,
         this.camera,
         this.viewportWidth,
         this.viewportHeight,
-        this.dpr
+        this.dpr,
+        cameraDistance
       );
     };
     this.animFrameId = window.requestAnimationFrame(tick);

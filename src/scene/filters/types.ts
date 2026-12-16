@@ -12,7 +12,8 @@ export interface StudioFilter {
     camera: THREE.Camera,
     cssWidth: number,
     cssHeight: number,
-    dpr: number
+    dpr: number,
+    cameraDistance?: number
   ): void;
   dispose?(): void;
 }

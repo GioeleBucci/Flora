@@ -27,6 +27,7 @@ import {
   parseFlowerFromUserInput,
 } from '../../utils/share';
 import { createStudioFilters, getNextFilterIndex } from '../../scene/filters';
+import { computeAsciiCellSize } from '../../scene/filters/asciiFilter';
 
 describe('SeededRNG determinism', () => {
   it('produces identical sequences for identical seeds and independent forks', () => {
@@ -387,6 +388,23 @@ describe('Studio visual filter registry & cycling', () => {
     expect(multiIdx).toBe(0);
 
     filters.forEach((f) => f.dispose?.());
+  });
+
+  it('increases ASCII character density smoothly as camera distance zooms out while staying readable', () => {
+    const close = computeAsciiCellSize(3.2, 2);
+    const mid = computeAsciiCellSize(6.2, 2);
+    const far = computeAsciiCellSize(13.5, 2);
+    const veryFar = computeAsciiCellSize(20.0, 2);
+
+    // Zooming out produces smaller cells -> more characters across the viewport
+    expect(close.width).toBeGreaterThan(mid.width);
+    expect(mid.width).toBeGreaterThan(far.width);
+    expect(far.width).toBeGreaterThan(veryFar.width);
+
+    // Physical pixel floor prevents unreadable sub-pixel noise even on 1x displays
+    const farDpr1 = computeAsciiCellSize(18.0, 1);
+    expect(farDpr1.width).toBeGreaterThanOrEqual(2.9);
+    expect(farDpr1.height / farDpr1.width).toBeCloseTo(7.8 / 5.0, 3);
   });
 });
 
