@@ -174,6 +174,51 @@ export class StudioScene {
     };
   }
 
+  private isNarrowViewport(width: number, height: number): boolean {
+    return width < 720 || width / Math.max(1, height) < 0.85;
+  }
+
+  /**
+   * Shifts the perspective camera's projection window on narrow/mobile Studio viewports
+   * so the flower or bouquet sits centered in the open canvas space above the bottom
+   * control dock — staying centered even as the user zooms far in or out.
+   */
+  private applyViewportOffset(): void {
+    const width = Math.max(1, this.viewportWidth);
+    const height = Math.max(1, this.viewportHeight);
+
+    if (this.viewerMode || !this.isNarrowViewport(width, height)) {
+      this.camera.clearViewOffset();
+      return;
+    }
+
+    let bottomOccupied = this.activeBouquet
+      ? Math.min(200, height * 0.22)
+      : Math.min(300, height * 0.34);
+
+    if (typeof document !== 'undefined') {
+      const dock = document.querySelector<HTMLElement>(
+        '.studio-dock:not([hidden]), .bouquet-dock:not([hidden])'
+      );
+      if (dock) {
+        const rect = dock.getBoundingClientRect();
+        if (rect.height > 0 && rect.top < height) {
+          bottomOccupied = Math.max(0, height - rect.top);
+        }
+      }
+    }
+
+    const topHeaderReserve = 52;
+    // Open stage spans [topHeaderReserve .. height - bottomOccupied]; shift projection
+    // center upward from height/2 to the midpoint of that open area.
+    const shiftY = Math.max(0, Math.round((bottomOccupied - topHeaderReserve) * 0.5));
+    if (shiftY > 2) {
+      this.camera.setViewOffset(width, height, 0, shiftY, width, height);
+    } else {
+      this.camera.clearViewOffset();
+    }
+  }
+
   private readonly handleResize = (): void => {
     if (this.isDisposed) return;
     const { width, height } = this.getViewportSize();
@@ -181,6 +226,7 @@ export class StudioScene {
     this.viewportHeight = height;
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.camera.aspect = width / height;
+    this.applyViewportOffset();
     this.camera.updateProjectionMatrix();
     this.renderer.setPixelRatio(this.dpr);
     this.renderer.setSize(width, height, false);
@@ -216,8 +262,8 @@ export class StudioScene {
   ): void {
     const { preserveOrbitAngle = false, preserveDistance = false } = options;
     const { width, height } = this.getViewportSize();
-    const isNarrow = width < 720 || width / height < 0.85;
-    const distScale = isNarrow ? 1.24 : 1.0;
+    const isNarrow = this.isNarrowViewport(width, height);
+    const distScale = isNarrow ? 1.28 : 1.0;
 
     const minDistance = Math.min(2.2, framing.minDistance);
     const maxDistance = Math.max(14.5, framing.maxDistance) * distScale;
@@ -230,9 +276,11 @@ export class StudioScene {
       distance = Math.max(minDistance, Math.min(maxDistance, currentLen));
     }
 
-    const targetY = this.viewerMode
-      ? framing.viewerTargetY
-      : framing.studioTargetY - (isNarrow ? 0.22 : 0);
+    // On narrow/mobile Studio viewports, camera.setViewOffset() centers the bloom
+    // zoom-invariantly in the open space above the bottom dock, so target the true
+    // bloom center (viewerTargetY) for balanced orbit and zoom behavior.
+    const targetY =
+      this.viewerMode || isNarrow ? framing.viewerTargetY : framing.studioTargetY;
 
     let azimuth = framing.azimuth;
     let elevation = framing.elevation;
@@ -251,7 +299,17 @@ export class StudioScene {
     const z = Math.cos(azimuth) * cosElev * distance;
 
     this.camera.position.set(x, y, z);
+    this.applyViewportOffset();
     this.controls.update();
+
+    // Re-measure dock height on the next frame in case the dock just toggled visibility
+    if (isNarrow && !this.viewerMode && typeof window !== 'undefined') {
+      window.requestAnimationFrame(() => {
+        if (!this.isDisposed) {
+          this.applyViewportOffset();
+        }
+      });
+    }
   }
 
   /**

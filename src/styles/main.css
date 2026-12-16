@@ -699,6 +699,15 @@ body.viewer-mode #app {
     --text-muted: rgba(210, 216, 228, 0.52);
   }
 
+  body:not(.viewer-mode) #app {
+    background: radial-gradient(
+      ellipse 72% 48% at 50% 35%,
+      var(--bg-center) 0%,
+      var(--bg-mid) 56%,
+      var(--bg-edge) 100%
+    );
+  }
+
   .mode-toggle-btn,
   .filter-toggle {
     font-size: 11px;
