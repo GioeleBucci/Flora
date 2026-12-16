@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 
-export type FilterId = 'normal' | 'ascii';
+export type FilterId = 'normal' | 'ascii' | 'etch' | 'film';
 
 export interface StudioFilter {
   readonly id: FilterId;

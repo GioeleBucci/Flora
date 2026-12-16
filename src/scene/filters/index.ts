@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { AsciiStudioFilter } from './asciiFilter';
+import { EtchStudioFilter } from './etchFilter';
+import { FilmStudioFilter } from './filmFilter';
 import type { FilterId, StudioFilter } from './types';
 
 export type { FilterId, StudioFilter } from './types';
@@ -8,9 +10,10 @@ export const DEFAULT_FILTER_ID: FilterId = 'normal';
 
 /**
  * Stable ordered registry of visual filter IDs used for compact binary URL serialization.
- * Index 0 = 'normal', 1 = 'ascii', ... (append new filters at the end to preserve link compatibility).
+ * Index 0 = 'normal', 1 = 'ascii', 2 = 'etch', 3 = 'film'
+ * (append new filters at the end to preserve link compatibility).
  */
-export const FILTER_IDS: readonly FilterId[] = ['normal', 'ascii'] as const;
+export const FILTER_IDS: readonly FilterId[] = ['normal', 'ascii', 'etch', 'film'] as const;
 
 export function getFilterNumericId(filterId: FilterId | string): number {
   const idx = FILTER_IDS.indexOf(filterId as FilterId);
@@ -43,7 +46,12 @@ export class NormalStudioFilter implements StudioFilter {
  * Adding new filters here automatically wires them into the top-right cycle button.
  */
 export function createStudioFilters(): StudioFilter[] {
-  return [new NormalStudioFilter(), new AsciiStudioFilter()];
+  return [
+    new NormalStudioFilter(),
+    new AsciiStudioFilter(),
+    new EtchStudioFilter(),
+    new FilmStudioFilter(),
+  ];
 }
 
 export function getNextFilterIndex(currentIndex: number, totalFilters: number): number {

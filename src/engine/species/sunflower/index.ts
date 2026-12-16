@@ -323,11 +323,11 @@ export function createSunflowerInstance(
     sheenColor: initPalette.petalTip,
     subsurfaceColor: initPalette.subsurface,
     veinColor: initPalette.petalVein,
-    veinStrength: 0.22,
+    veinStrength: 0.28,
     veinFrequency: 18.0,
     roughness: 0.58,
     sheen: 0.48,
-    subsurfaceStrength: 0.38,
+    subsurfaceStrength: 0.32,
   });
   const diskMat = createSharedCoreMaterial('#ffffff', 0.86, true);
   const seedMat = createSharedCoreMaterial('#ffffff', 0.78, false);
@@ -493,9 +493,13 @@ export function createSunflowerInstance(
       }
 
       if (updateColors) {
-        // Subtle per-petal hue/brightness variation multiplied against vertex colors
+        // Richer rear-ring shading so overlapping ray petals read with crisp depth
         tmpColor.copy(cWhite);
-        tmpColor.offsetHSL(tintShift, 0, isBack ? lightShift - 0.05 : lightShift);
+        tmpColor.offsetHSL(
+          tintShift,
+          0,
+          isBack ? -0.14 + lightShift * 0.5 : -0.02 + lightShift * 0.4
+        );
         petalInstanced.setColorAt(i, tmpColor);
       }
     }

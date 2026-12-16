@@ -286,14 +286,18 @@ describe('Share URL clamping & invalid payload fallback', () => {
 });
 
 describe('Studio visual filter registry & cycling', () => {
-  it('defaults to normal, switches to ascii, and wraps cyclically across arbitrary filter counts', () => {
+  it('defaults to normal, cycles through ascii, etch, and film, and wraps cleanly', () => {
     const filters = createStudioFilters();
-    expect(filters.map((f) => f.label)).toEqual(['normal', 'ascii']);
+    expect(filters.map((f) => f.label)).toEqual(['normal', 'ascii', 'etch', 'film']);
 
     let idx = 0;
     expect(filters[idx].label).toBe('normal');
     idx = getNextFilterIndex(idx, filters.length);
     expect(filters[idx].label).toBe('ascii');
+    idx = getNextFilterIndex(idx, filters.length);
+    expect(filters[idx].label).toBe('etch');
+    idx = getNextFilterIndex(idx, filters.length);
+    expect(filters[idx].label).toBe('film');
     idx = getNextFilterIndex(idx, filters.length);
     expect(filters[idx].label).toBe('normal');
 
@@ -472,6 +476,27 @@ describe('Bouquet Mode: 3D bounding-box packing solver, URL parser, and ?b= shar
     expect(decodedBouquet).toEqual({
       flowers: [orchidState, roseState],
       filterId: 'ascii',
+    });
+
+    // Etch and Film styles also round-trip cleanly in ?f= and ?b= URLs
+    const etchFlowerUrl = buildShareUrl(
+      roseState,
+      'https://example.github.io/flower-studio/',
+      'etch'
+    );
+    expect(decodeFlowerPayloadFromSearch(new URL(etchFlowerUrl).search)).toEqual({
+      flower: roseState,
+      filterId: 'etch',
+    });
+
+    const filmBouquetUrl = buildBouquetShareUrl(
+      [orchidState, roseState],
+      'https://example.github.io/flower-studio/',
+      'film'
+    );
+    expect(decodeBouquetPayloadFromSearch(new URL(filmBouquetUrl).search)).toEqual({
+      flowers: [orchidState, roseState],
+      filterId: 'film',
     });
 
     // Backward compatibility: v1 links (captured before v2 filter header) still decode as 'normal'

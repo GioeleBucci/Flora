@@ -210,11 +210,25 @@ export class StudioScene {
    * Automatically frames the camera for a given species or bouquet, accounting for
    * Studio Mode bottom dock offset vs centered Viewer Mode.
    */
-  frameSpecies(framing: CameraFraming, preserveOrbitAngle = false): void {
+  frameSpecies(
+    framing: CameraFraming,
+    options: { preserveOrbitAngle?: boolean; preserveDistance?: boolean } = {}
+  ): void {
+    const { preserveOrbitAngle = false, preserveDistance = false } = options;
     const { width, height } = this.getViewportSize();
     const isNarrow = width < 720 || width / height < 0.85;
     const distScale = isNarrow ? 1.24 : 1.0;
-    const distance = framing.distance * distScale;
+
+    const minDistance = Math.min(2.2, framing.minDistance);
+    const maxDistance = Math.max(14.5, framing.maxDistance) * distScale;
+
+    const offset = this.camera.position.clone().sub(this.controls.target);
+    const currentLen = offset.length();
+
+    let distance = framing.distance * distScale;
+    if (preserveDistance && currentLen > 1e-4) {
+      distance = Math.max(minDistance, Math.min(maxDistance, currentLen));
+    }
 
     const targetY = this.viewerMode
       ? framing.viewerTargetY
@@ -222,17 +236,13 @@ export class StudioScene {
 
     let azimuth = framing.azimuth;
     let elevation = framing.elevation;
-    if (preserveOrbitAngle) {
-      const offset = this.camera.position.clone().sub(this.controls.target);
-      const len = offset.length();
-      if (len > 1e-4) {
-        azimuth = Math.atan2(offset.x, offset.z);
-        elevation = Math.asin(Math.max(-0.85, Math.min(0.85, offset.y / len)));
-      }
+    if (preserveOrbitAngle && currentLen > 1e-4) {
+      azimuth = Math.atan2(offset.x, offset.z);
+      elevation = Math.asin(Math.max(-0.85, Math.min(0.85, offset.y / currentLen)));
     }
 
-    this.controls.minDistance = framing.minDistance;
-    this.controls.maxDistance = framing.maxDistance * distScale;
+    this.controls.minDistance = minDistance;
+    this.controls.maxDistance = maxDistance;
     this.controls.target.set(0, targetY, 0);
 
     const cosElev = Math.cos(elevation);
@@ -269,7 +279,8 @@ export class StudioScene {
    * Synchronizes the active flower to the given species, parameters, and seed.
    * - Same species: updates the live SpeciesInstance in-place (zero shader recompiles,
    *   zero material/VBO teardown).
-   * - Species switch: explicitly disposes the previous SpeciesInstance before mounting the new one.
+   * - Species switch: explicitly disposes the previous SpeciesInstance before mounting the new one,
+   *   preserving the user's current zoom level and orbit angle across species switches.
    */
   syncFlower(
     species: SpeciesDefinition,
@@ -279,10 +290,15 @@ export class StudioScene {
   ): void {
     this.clearBouquet();
 
+    const wasSingleFlower = this.activeInstance !== null;
+
     if (this.activeInstance && this.activeSpeciesId === species.id) {
       this.activeInstance.update(params, seed);
       if (reframeCamera) {
-        this.frameSpecies(species.camera);
+        this.frameSpecies(species.camera, {
+          preserveOrbitAngle: false,
+          preserveDistance: wasSingleFlower,
+        });
       }
       return;
     }
@@ -293,7 +309,10 @@ export class StudioScene {
     this.activeInstance = nextInstance;
     this.activeSpeciesId = species.id;
     this.scene.add(nextInstance.group);
-    this.frameSpecies(species.camera);
+    this.frameSpecies(species.camera, {
+      preserveOrbitAngle: false,
+      preserveDistance: wasSingleFlower,
+    });
   }
 
   /**
@@ -320,7 +339,7 @@ export class StudioScene {
     const framing = this.activeBouquet.computeCameraFraming(
       this.viewerMode || centeredShowcase
     );
-    this.frameSpecies(framing, preserveOrbitAngle);
+    this.frameSpecies(framing, { preserveOrbitAngle });
   }
 
   getActiveFilter(): StudioFilter {
