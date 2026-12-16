@@ -688,27 +688,68 @@ body.viewer-mode #app {
   gap: 8px;
 }
 
-/* Responsive layout for tablets and phones */
+/* Responsive layout & higher-contrast legibility for tablets and phones */
 @media (max-width: 820px) {
+  :root {
+    --dock-bg: rgba(10, 11, 16, 0.96);
+    --dock-border: rgba(255, 255, 255, 0.22);
+    --dock-divider: rgba(255, 255, 255, 0.16);
+    --text-primary: #ffffff;
+    --text-secondary: rgba(235, 238, 245, 0.86);
+    --text-muted: rgba(210, 216, 228, 0.52);
+  }
+
+  .mode-toggle-btn,
+  .filter-toggle {
+    font-size: 11px;
+  }
+
+  .mode-toggle-btn.is-active {
+    background: rgba(255, 255, 255, 0.2);
+  }
+
+  .filter-dot {
+    background: rgba(255, 255, 255, 0.52);
+  }
+
   .studio-dock {
-    padding: 11px 14px 13px;
+    padding: 12px 14px 14px;
     bottom: max(10px, env(safe-area-inset-bottom, 10px));
-    width: calc(100vw - 18px);
+    width: calc(100vw - 16px);
+    box-shadow:
+      0 18px 44px rgba(0, 0, 0, 0.78),
+      inset 0 1px 0 rgba(255, 255, 255, 0.12);
   }
 
   .bouquet-dock {
     bottom: max(10px, env(safe-area-inset-bottom, 10px));
-    padding: 12px 12px 13px;
+    padding: 13px 13px 14px;
+    box-shadow:
+      0 18px 44px rgba(0, 0, 0, 0.78),
+      inset 0 1px 0 rgba(255, 255, 255, 0.12);
   }
 
   .bouquet-icons-bar {
     gap: 5px;
-    padding: 6px 8px;
+    padding: 7px 8px;
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(255, 255, 255, 0.2);
   }
 
   .bouquet-icon-btn {
     width: 40px;
     height: 40px;
+    color: rgba(248, 250, 255, 0.94);
+    border-color: rgba(255, 255, 255, 0.34);
+  }
+
+  .bouquet-icon-btn.is-active {
+    border-color: #ffffff;
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.22);
+  }
+
+  .bouquet-icon-btn:disabled {
+    opacity: 0.42;
   }
 
   .bouquet-species-svg {
@@ -716,47 +757,187 @@ body.viewer-mode #app {
     height: 23px;
   }
 
+  .bouquet-url-input {
+    height: 38px;
+    font-size: 12px;
+    background: rgba(255, 255, 255, 0.07);
+    border-color: rgba(255, 255, 255, 0.24);
+  }
+
+  .bouquet-url-input::placeholder {
+    color: rgba(220, 226, 238, 0.62);
+  }
+
+  .bouquet-btn {
+    height: 38px;
+    font-size: 11px;
+    font-weight: 600;
+    background: rgba(255, 255, 255, 0.1);
+    border-color: rgba(255, 255, 255, 0.28);
+  }
+
+  .bouquet-btn-finish:not(:disabled) {
+    background: rgba(245, 247, 252, 0.22);
+    border-color: rgba(255, 255, 255, 0.48);
+  }
+
+  .bouquet-btn:disabled {
+    opacity: 0.44;
+  }
+
   .dock-header {
     flex-wrap: wrap;
     gap: 10px;
-    padding-bottom: 9px;
-    margin-bottom: 10px;
+    padding-bottom: 10px;
+    margin-bottom: 11px;
   }
 
   .species-selector {
     flex-wrap: wrap;
-    gap: 4px 6px;
+    gap: 5px 7px;
     overflow-x: visible;
   }
 
+  .species-sep {
+    color: rgba(255, 255, 255, 0.34);
+  }
+
   .species-tab {
-    font-size: 9.5px;
+    font-size: 11px;
+    font-weight: 500;
     letter-spacing: 0.09em;
+    padding: 4px 2px;
+  }
+
+  .species-tab.is-active {
+    font-weight: 600;
+  }
+
+  .species-tab.is-active::after {
+    height: 2px;
+  }
+
+  .action-btn {
+    padding: 6px 10px;
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    color: rgba(244, 246, 250, 0.94);
+    background: rgba(255, 255, 255, 0.09);
+    border-color: rgba(255, 255, 255, 0.24);
+  }
+
+  .action-btn.is-primary-action {
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.17);
+    border-color: rgba(255, 255, 255, 0.42);
   }
 
   .params-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px 14px;
+    gap: 12px 14px;
+  }
+
+  .param-label {
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+  }
+
+  .param-value {
+    font-size: 11.5px;
+    font-weight: 600;
+    opacity: 1;
+  }
+
+  .param-palette-name {
+    font-size: 10.5px;
+    color: var(--text-secondary);
+  }
+
+  .studio-slider {
+    height: 22px;
+  }
+
+  .studio-slider::-webkit-slider-runnable-track {
+    height: 3px;
+    background: linear-gradient(
+      to right,
+      rgba(255, 255, 255, 0.96) 0%,
+      rgba(255, 255, 255, 0.96) var(--fill-pct, 50%),
+      rgba(255, 255, 255, 0.28) var(--fill-pct, 50%),
+      rgba(255, 255, 255, 0.28) 100%
+    );
+  }
+
+  .studio-slider::-webkit-slider-thumb {
+    width: 14px;
+    height: 14px;
+    background: #ffffff;
+    border: 1.5px solid rgba(10, 11, 15, 0.9);
+    margin-top: -5.5px;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+  }
+
+  .studio-slider::-moz-range-track {
+    height: 3px;
+    background: rgba(255, 255, 255, 0.28);
+  }
+
+  .studio-slider::-moz-range-progress {
+    height: 3px;
+    background: rgba(255, 255, 255, 0.96);
+  }
+
+  .studio-slider::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    background: #ffffff;
+    border: 1.5px solid rgba(10, 11, 15, 0.9);
+  }
+
+  .palette-swatches {
+    gap: 8px;
+    height: 22px;
+  }
+
+  .palette-swatch {
+    width: 18px;
+    height: 18px;
+    border-color: rgba(255, 255, 255, 0.42);
+  }
+
+  .palette-swatch.is-selected {
+    box-shadow: 0 0 0 2.5px rgba(255, 255, 255, 0.36);
   }
 }
 
 @media (max-width: 480px) {
   .action-btn {
-    padding: 4px 8px;
-    font-size: 9px;
+    padding: 6px 9px;
+    font-size: 10px;
   }
 
   .species-tab {
-    font-size: 9.5px;
+    font-size: 10.5px;
+  }
+
+  .palette-swatches {
+    gap: 6px;
+  }
+
+  .palette-swatch {
+    width: 17px;
+    height: 17px;
   }
 
   .bouquet-icon-btn {
-    width: 36px;
-    height: 36px;
+    width: 38px;
+    height: 38px;
   }
 
   .bouquet-species-svg {
-    width: 21px;
-    height: 21px;
+    width: 22px;
+    height: 22px;
   }
 }
