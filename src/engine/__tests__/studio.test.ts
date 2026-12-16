@@ -9,6 +9,7 @@ import { disposeObject3D } from '../geometry/dispose';
 import { SeededRNG } from '../prng';
 import { getDefaultParams, SPECIES_LIST } from '../registry';
 import { createOrchidInstance, generateOrchid, orchidSpecies } from '../species/orchid';
+import { createRoseInstance, roseSpecies } from '../species/rose';
 import { BouquetAssembly } from '../bouquet/BouquetAssembly';
 import { computeEllipsoidOverlap, computeObbPenetration } from '../bouquet/bounds';
 import { MAX_BOUQUET_FLOWERS } from '../bouquet/layout';
@@ -253,6 +254,81 @@ describe('Orchid dirty-organ live update performance & determinism', () => {
 
     instance.dispose();
     disposeObject3D(fresh);
+  });
+});
+
+describe('Rose continuous spiral model & receptacle attachment invariant', () => {
+  it('keeps every petal basal claw physically anchored inside the rose hip across all layer counts and openness extremes', () => {
+    const defaults = getDefaultParams(roseSpecies);
+    const instance = createRoseInstance(defaults, 4207);
+
+    const petalsMesh = instance.group.getObjectByName('rose-petals') as THREE.Mesh;
+    const hipMesh = instance.group.getObjectByName('rose-receptacle') as THREE.Mesh;
+    expect(petalsMesh).toBeTruthy();
+    expect(hipMesh).toBeTruthy();
+
+    const configs = [
+      { ...defaults, petalLayers: 4, bloomOpenness: 1.0, petalSize: 1.38, curlIntensity: 1.25 },
+      { ...defaults, petalLayers: 4, bloomOpenness: 0.05, petalSize: 0.72, curlIntensity: 0.1 },
+      { ...defaults, petalLayers: 5, bloomOpenness: 0.85, petalSize: 1.15, curlIntensity: 0.95 },
+      { ...defaults, petalLayers: 6, bloomOpenness: 0.44, petalSize: 1.04, curlIntensity: 0.72 },
+      { ...defaults, petalLayers: 7, bloomOpenness: 1.0, petalSize: 1.38, curlIntensity: 1.25 },
+      { ...defaults, petalLayers: 9, bloomOpenness: 0.55, petalSize: 1.15, curlIntensity: 0.95 },
+      { ...defaults, petalLayers: 9, bloomOpenness: 1.0, petalSize: 1.38, curlIntensity: 1.25 },
+    ];
+
+    const uStride = 13;
+    const vStride = 12;
+    const vertsPerPetal = uStride * vStride;
+    const indicesPerPetal = 12 * 11 * 6;
+
+    for (const cfg of configs) {
+      instance.update(cfg, 4207);
+
+      // Measure actual receptacle outer radius from hip geometry
+      const hipPos = hipMesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+      let hipMaxR = 0;
+      for (let i = 0; i < hipPos.count; i++) {
+        const r = Math.hypot(hipPos.getX(i), hipPos.getZ(i));
+        if (r > hipMaxR) hipMaxR = r;
+      }
+
+      const activePetals = petalsMesh.geometry.drawRange.count / indicesPerPetal;
+      expect(activePetals).toBeGreaterThanOrEqual(18);
+
+      const pos = petalsMesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+      for (let p = 0; p < activePetals; p++) {
+        const baseVert = p * vertsPerPetal;
+        // Every vertex along the petal basal claw (iv = 0, iu = 0..12) must sit inside the hip rim
+        for (let iu = 0; iu < uStride; iu++) {
+          const x = pos.getX(baseVert + iu);
+          const y = pos.getY(baseVert + iu);
+          const z = pos.getZ(baseVert + iu);
+          const r = Math.hypot(x, z);
+          expect(r).toBeLessThan(hipMaxR * 0.96);
+          expect(y).toBeGreaterThanOrEqual(-0.04);
+          expect(y).toBeLessThanOrEqual(0.06);
+        }
+      }
+    }
+
+    // Verify fast real-time slider drags across 50 consecutive updates
+    const start = performance.now();
+    for (let i = 0; i < 50; i++) {
+      instance.update(
+        {
+          ...defaults,
+          petalLayers: 6,
+          bloomOpenness: 0.05 + (i / 50) * 0.95,
+          curlIntensity: 0.2 + (i / 50) * 1.0,
+        },
+        4207
+      );
+    }
+    const avgMs = (performance.now() - start) / 50;
+    expect(avgMs).toBeLessThan(8);
+
+    instance.dispose();
   });
 });
 
