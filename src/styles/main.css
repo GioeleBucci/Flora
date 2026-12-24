@@ -483,9 +483,8 @@ body.viewer-mode #app {
 
 .bouquet-dock.is-finished {
   width: auto;
-  min-width: 268px;
   border-radius: 999px;
-  padding: 9px 12px 9px 18px;
+  padding: 9px 12px;
 }
 
 .bouquet-builder {
@@ -669,23 +668,290 @@ body.viewer-mode #app {
 .bouquet-finished {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-}
-
-.bouquet-finished-meta {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.1em;
-  text-transform: lowercase;
-  color: var(--text-secondary);
-  white-space: nowrap;
+  justify-content: center;
 }
 
 .bouquet-finished-actions {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.bouquet-finished .action-btn {
+  white-space: nowrap;
+}
+
+.bouquet-letter-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 28px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition:
+    color 0.16s ease,
+    border-color 0.16s ease,
+    background-color 0.16s ease,
+    transform 0.14s ease;
+}
+
+.bouquet-letter-btn:hover {
+  color: var(--text-primary);
+  border-color: rgba(255, 255, 255, 0.34);
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.bouquet-letter-btn:active {
+  transform: scale(0.95);
+}
+
+.bouquet-letter-btn.is-has-letter {
+  color: #ffffff;
+  border-color: rgba(236, 134, 148, 0.56);
+  background: rgba(214, 72, 92, 0.14);
+}
+
+.bouquet-letter-svg {
+  display: block;
+  width: 15px;
+  height: 15px;
+}
+
+.bouquet-letter-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #e25368;
+  opacity: 0;
+  transform: scale(0.4);
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+.bouquet-letter-btn.is-has-letter .bouquet-letter-dot {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* === MINIMAL LETTER COMPOSER MODAL (STUDIO BOUQUET MODE) === */
+.letter-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 16px;
+  background: rgba(5, 6, 9, 0.72);
+  pointer-events: auto;
+}
+
+.letter-modal[hidden] {
+  display: none;
+}
+
+.letter-modal-card {
+  width: min(380px, 100%);
+  background: #0d0f15;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  padding: 15px 16px 16px;
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.letter-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.letter-modal-title {
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.letter-modal-count {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.letter-modal-count.is-near-limit {
+  color: #e6b89c;
+}
+
+.letter-modal-textarea {
+  width: 100%;
+  min-height: 118px;
+  resize: none;
+  padding: 11px 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.55;
+  letter-spacing: 0.01em;
+  outline: none;
+  user-select: text;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.letter-modal-textarea::placeholder {
+  color: rgba(190, 198, 214, 0.36);
+}
+
+.letter-modal-textarea:focus {
+  border-color: rgba(255, 255, 255, 0.34);
+  background: rgba(255, 255, 255, 0.055);
+}
+
+.letter-modal-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+/* === VIEWER MODE INTERACTIVE STATIONERY NOTE CARD === */
+.letter-viewer-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.letter-card-clip {
+  position: fixed;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.letter-card-clip.is-active {
+  opacity: 1;
+}
+
+.letter-card-clip[hidden] {
+  display: none;
+}
+
+.letter-note-card {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border-radius: 2px 2px 0 0;
+  /* 100% opaque uniform cream paper extending seamlessly down into the V-pocket
+     with zero WebGL filter split between upper and lower halves */
+  background: linear-gradient(180deg, #faf6ec 0%, #f3ecde 66%, #eae1d0 100%);
+  padding: 6px 6px 0;
+  transform: translate3d(0, 102%, 0);
+  will-change: transform, opacity;
+}
+
+.letter-note-inner {
+  width: 100%;
+  border: 1px solid rgba(132, 118, 102, 0.32);
+  border-bottom: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 12px 14px;
+  overflow: hidden;
+}
+
+.letter-note-body {
+  margin: 0;
+  width: 100%;
+  text-align: center;
+  color: #2c2522;
+  font-family: var(--font-mono);
+  font-size: clamp(10.5px, 1.05vw, 12px);
+  line-height: 1.62;
+  letter-spacing: 0.01em;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+.letter-note-card.is-medium-note .letter-note-body {
+  font-size: clamp(10px, 0.98vw, 11.4px);
+  line-height: 1.54;
+}
+
+.letter-note-card.is-long-note .letter-note-body {
+  font-size: clamp(9.2px, 0.88vw, 10.6px);
+  line-height: 1.46;
+}
+
+.letter-note-cursor {
+  display: inline-block;
+  width: 1.5px;
+  height: 1.05em;
+  margin-left: 2px;
+  vertical-align: -0.14em;
+  background: #4e3b38;
+  animation: letter-cursor-blink 0.85s steps(2, start) infinite;
+}
+
+.letter-note-cursor.is-idle {
+  animation: letter-cursor-fade 1.4s ease forwards;
+}
+
+@keyframes letter-cursor-blink {
+  0%, 49% {
+    opacity: 0.92;
+  }
+  50%, 100% {
+    opacity: 0;
+  }
+}
+
+@keyframes letter-cursor-fade {
+  0%, 60% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.letter-hit-target {
+  position: fixed;
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  pointer-events: auto;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.letter-hit-target[hidden] {
+  display: none;
 }
 
 /* Responsive layout & higher-contrast legibility for tablets and phones */
@@ -792,6 +1058,76 @@ body.viewer-mode #app {
 
   .bouquet-btn:disabled {
     opacity: 0.44;
+  }
+
+  .bouquet-dock.is-finished {
+    min-width: 0;
+    max-width: calc(100vw - 16px);
+    padding: 8px 10px;
+  }
+
+  .bouquet-letter-btn {
+    width: 34px;
+    height: 30px;
+    color: rgba(244, 246, 250, 0.94);
+    background: rgba(255, 255, 255, 0.09);
+    border-color: rgba(255, 255, 255, 0.28);
+  }
+
+  .bouquet-letter-btn.is-has-letter {
+    border-color: rgba(242, 148, 162, 0.72);
+    background: rgba(220, 74, 96, 0.22);
+  }
+
+  .letter-modal {
+    align-items: flex-start;
+    padding-top: max(76px, 12vh);
+  }
+
+  .letter-modal-card {
+    background: #0d0f16;
+    border-color: rgba(255, 255, 255, 0.24);
+  }
+
+  .letter-modal-title {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  .letter-modal-count {
+    font-size: 11px;
+    color: var(--text-secondary);
+  }
+
+  .letter-modal-textarea {
+    font-size: 16px;
+    min-height: 126px;
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(255, 255, 255, 0.24);
+  }
+
+  .letter-modal-textarea::placeholder {
+    color: rgba(220, 226, 238, 0.62);
+  }
+
+  .letter-note-inner {
+    padding: 9px 10px 12px;
+  }
+
+  .letter-note-body {
+    font-size: 11.5px;
+    line-height: 1.54;
+  }
+
+  .letter-note-card.is-medium-note .letter-note-body {
+    font-size: 10.5px;
+    line-height: 1.46;
+  }
+
+  .letter-note-card.is-long-note .letter-note-body {
+    font-size: 9.5px;
+    line-height: 1.38;
   }
 
   .dock-header {

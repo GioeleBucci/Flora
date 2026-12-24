@@ -13,8 +13,26 @@ const FORMAT_VERSION_V1 = 1;
 const FORMAT_VERSION_V2 = 2;
 const BOUQUET_FORMAT_VERSION_V1 = 1;
 const BOUQUET_FORMAT_VERSION_V2 = 2;
+const BOUQUET_FORMAT_VERSION_V3 = 3;
+const LETTER_CODEC_UTF8 = 0;
+const LETTER_CODEC_PACK6 = 1;
 const QUERY_PARAM = 'f';
 const BOUQUET_QUERY_PARAM = 'b';
+
+/**
+ * Maximum character length for a bouquet letter note (optimized for crisp mobile
+ * stationery readability and compact shareable URLs).
+ */
+export const MAX_BOUQUET_LETTER_LENGTH = 160;
+
+// Exact 64-character stationery alphabet packed at 6 bits/char (25% smaller than UTF-8)
+const STATIONERY_ALPHABET =
+  " abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.,!?'\n-:()\"";
+
+const STATIONERY_INDEX = new Map<string, number>();
+for (let i = 0; i < STATIONERY_ALPHABET.length; i++) {
+  STATIONERY_INDEX.set(STATIONERY_ALPHABET[i], i);
+}
 
 export interface SharedFlowerPayload {
   flower: FlowerState;
@@ -24,6 +42,142 @@ export interface SharedFlowerPayload {
 export interface SharedBouquetPayload {
   flowers: FlowerState[];
   filterId: FilterId;
+  letter?: string;
+}
+
+/**
+ * Normalizes a bouquet letter note: unifies line endings, strips non-printable
+ * control characters, caps at MAX_BOUQUET_LETTER_LENGTH code points, and returns
+ * an empty string if zero printable characters remain.
+ */
+export function normalizeBouquetLetter(raw: string | null | undefined): string {
+  if (!raw) return '';
+  const cleaned = raw
+    .replace(/\r\n?/g, '\n')
+    .replace(/\t/g, ' ')
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '')
+    .trim();
+
+  if (!cleaned || !/\S/.test(cleaned)) {
+    return '';
+  }
+
+  const chars = Array.from(cleaned);
+  const capped =
+    chars.length > MAX_BOUQUET_LETTER_LENGTH
+      ? chars.slice(0, MAX_BOUQUET_LETTER_LENGTH).join('').trim()
+      : cleaned;
+
+  return /\S/.test(capped) ? capped : '';
+}
+
+function xorMaskBytes(bytes: Uint8Array): Uint8Array {
+  const out = new Uint8Array(bytes.length);
+  for (let i = 0; i < bytes.length; i++) {
+    out[i] = bytes[i] ^ ((0xa5 + i * 37) & 0xff);
+  }
+  return out;
+}
+
+function encodeLetterPayload(normalized: string): {
+  codec: number;
+  lengthHeader: number;
+  bytes: Uint8Array;
+} {
+  // Prefer lossless 6-bit stationery packing when every character fits the 64-char set
+  let canPack6 = true;
+  for (let i = 0; i < normalized.length; i++) {
+    if (!STATIONERY_INDEX.has(normalized[i])) {
+      canPack6 = false;
+      break;
+    }
+  }
+
+  if (canPack6) {
+    const charCount = normalized.length;
+    const byteCount = Math.ceil((charCount * 6) / 8);
+    const packed = new Uint8Array(byteCount);
+    let bitPos = 0;
+
+    for (let i = 0; i < charCount; i++) {
+      const code = STATIONERY_INDEX.get(normalized[i]) ?? 0;
+      for (let b = 5; b >= 0; b--) {
+        if ((code >> b) & 1) {
+          packed[bitPos >> 3] |= 1 << (7 - (bitPos & 7));
+        }
+        bitPos++;
+      }
+    }
+
+    return {
+      codec: LETTER_CODEC_PACK6,
+      lengthHeader: charCount,
+      bytes: xorMaskBytes(packed),
+    };
+  }
+
+  const utf8 = new TextEncoder().encode(normalized);
+  return {
+    codec: LETTER_CODEC_UTF8,
+    lengthHeader: utf8.length,
+    bytes: xorMaskBytes(utf8),
+  };
+}
+
+function decodeLetterPayload(
+  bytes: Uint8Array,
+  offset: number
+): { letter: string; nextOffset: number } | null {
+  if (offset + 3 > bytes.length) return null;
+
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const codec = view.getUint8(offset);
+  const lengthHeader = view.getUint16(offset + 1, false);
+  const dataStart = offset + 3;
+
+  if (lengthHeader < 1) return null;
+
+  if (codec === LETTER_CODEC_PACK6) {
+    if (lengthHeader > MAX_BOUQUET_LETTER_LENGTH) return null;
+    const byteCount = Math.ceil((lengthHeader * 6) / 8);
+    if (dataStart + byteCount > bytes.length) return null;
+
+    const unmasked = xorMaskBytes(bytes.subarray(dataStart, dataStart + byteCount));
+    let text = '';
+    let bitPos = 0;
+
+    for (let i = 0; i < lengthHeader; i++) {
+      let code = 0;
+      for (let b = 0; b < 6; b++) {
+        const bit = (unmasked[bitPos >> 3] >> (7 - (bitPos & 7))) & 1;
+        code = (code << 1) | bit;
+        bitPos++;
+      }
+      if (code >= STATIONERY_ALPHABET.length) return null;
+      text += STATIONERY_ALPHABET[code];
+    }
+
+    const normalized = normalizeBouquetLetter(text);
+    if (!normalized) return null;
+    return { letter: normalized, nextOffset: dataStart + byteCount };
+  }
+
+  if (codec === LETTER_CODEC_UTF8) {
+    if (lengthHeader > MAX_BOUQUET_LETTER_LENGTH * 4) return null;
+    if (dataStart + lengthHeader > bytes.length) return null;
+
+    const unmasked = xorMaskBytes(bytes.subarray(dataStart, dataStart + lengthHeader));
+    try {
+      const decoded = new TextDecoder('utf-8', { fatal: true }).decode(unmasked);
+      const normalized = normalizeBouquetLetter(decoded);
+      if (!normalized) return null;
+      return { letter: normalized, nextOffset: dataStart + lengthHeader };
+    } catch {
+      return null;
+    }
+  }
+
+  return null;
 }
 
 function toBase64Url(bytes: Uint8Array): string {
@@ -267,19 +421,25 @@ export function buildShareUrl(
 }
 
 /**
- * Serializes an ordered bouquet of FlowerStates and the bouquet's single cohesive
- * shader filter into a compact, deterministic, URL-safe Base64 token for `?b=...`.
- * v2 schema: [version=2:u8][filterId:u8][count:u8][flowerPayload_0 ... flowerPayload_{count-1}]
+ * Serializes an ordered bouquet of FlowerStates, the bouquet's single cohesive
+ * shader filter, and an optional letter note into a compact, deterministic,
+ * URL-safe Base64 token for `?b=...`.
+ * - Without letter (v2): [version=2:u8][filterId:u8][count:u8][flowerPayloads...]
+ * - With letter    (v3): [version=3:u8][filterId:u8][count:u8][flowerPayloads...][codec:u8][len:u16be][maskedLetterBytes...]
  */
 export function encodeBouquetState(
   flowers: readonly FlowerState[],
-  filterId: FilterId = DEFAULT_FILTER_ID
+  filterId: FilterId = DEFAULT_FILTER_ID,
+  letter?: string
 ): string {
   if (flowers.length < 1 || flowers.length > MAX_BOUQUET_FLOWERS) {
     throw new Error(
       `Bouquet must contain between 1 and ${MAX_BOUQUET_FLOWERS} flowers (received ${flowers.length})`
     );
   }
+
+  const normalizedLetter = normalizeBouquetLetter(letter);
+  const letterEncoded = normalizedLetter ? encodeLetterPayload(normalizedLetter) : null;
 
   const resolved: Array<{ species: SpeciesDefinition; state: FlowerState }> = [];
   let totalBytes = 3; // version(1) + filterId(1) + count(1)
@@ -293,11 +453,16 @@ export function encodeBouquetState(
     totalBytes += flowerPayloadByteLength(species);
   }
 
+  if (letterEncoded) {
+    totalBytes += 3 + letterEncoded.bytes.length; // codec(1) + lengthHeader(2) + maskedBytes
+  }
+
   const buffer = new ArrayBuffer(totalBytes);
+  const bytes = new Uint8Array(buffer);
   const view = new DataView(buffer);
   let cursor = 0;
 
-  view.setUint8(cursor++, BOUQUET_FORMAT_VERSION_V2);
+  view.setUint8(cursor++, letterEncoded ? BOUQUET_FORMAT_VERSION_V3 : BOUQUET_FORMAT_VERSION_V2);
   view.setUint8(cursor++, getFilterNumericId(filterId));
   view.setUint8(cursor++, resolved.length);
 
@@ -305,12 +470,21 @@ export function encodeBouquetState(
     cursor = writeFlowerPayload(view, cursor, item.species, item.state);
   }
 
-  return toBase64Url(new Uint8Array(buffer));
+  if (letterEncoded) {
+    view.setUint8(cursor++, letterEncoded.codec);
+    view.setUint16(cursor, letterEncoded.lengthHeader, false);
+    cursor += 2;
+    bytes.set(letterEncoded.bytes, cursor);
+    cursor += letterEncoded.bytes.length;
+  }
+
+  return toBase64Url(bytes);
 }
 
 /**
- * Decodes and validates a compact `?b=` bouquet token into its flowers and unified filterId.
- * Backward-compatible with v1 bouquet links (which default cleanly to filterId: 'normal').
+ * Decodes and validates a compact `?b=` bouquet token into its flowers, unified filterId,
+ * and optional attached letter note.
+ * Backward-compatible with v1 and v2 bouquet links.
  */
 export function decodeBouquetPayload(
   token: string | null | undefined
@@ -324,8 +498,9 @@ export function decodeBouquetPayload(
 
   const version = view.getUint8(cursor++);
   let filterId: FilterId = DEFAULT_FILTER_ID;
+  const hasLetterSection = version === BOUQUET_FORMAT_VERSION_V3;
 
-  if (version === BOUQUET_FORMAT_VERSION_V2) {
+  if (version === BOUQUET_FORMAT_VERSION_V2 || version === BOUQUET_FORMAT_VERSION_V3) {
     if (bytes.length < 4) return null;
     const decodedFilter = getFilterIdByNumericId(view.getUint8(cursor++));
     if (!decodedFilter) return null;
@@ -345,13 +520,20 @@ export function decodeBouquetPayload(
     cursor = parsed.nextOffset;
   }
 
+  let letter: string | undefined;
+  if (hasLetterSection) {
+    const parsedLetter = decodeLetterPayload(bytes, cursor);
+    if (!parsedLetter) return null;
+    letter = parsedLetter.letter;
+    cursor = parsedLetter.nextOffset;
+  }
+
   // Reject trailing garbage bytes
   if (cursor !== bytes.length) return null;
 
-  return {
-    flowers,
-    filterId,
-  };
+  return letter !== undefined
+    ? { flowers, filterId, letter }
+    : { flowers, filterId };
 }
 
 export function decodeBouquetPayloadFromSearch(search: string): SharedBouquetPayload | null {
@@ -373,12 +555,13 @@ export function decodeBouquetStateFromSearch(search: string): FlowerState[] | nu
 export function buildBouquetShareUrl(
   flowers: readonly FlowerState[],
   baseUrl: string = window.location.href,
-  filterId: FilterId = DEFAULT_FILTER_ID
+  filterId: FilterId = DEFAULT_FILTER_ID,
+  letter?: string
 ): string {
   const url = new URL(baseUrl);
   url.search = '';
   url.hash = '';
-  url.searchParams.set(BOUQUET_QUERY_PARAM, encodeBouquetState(flowers, filterId));
+  url.searchParams.set(BOUQUET_QUERY_PARAM, encodeBouquetState(flowers, filterId, letter));
   return url.toString();
 }
 

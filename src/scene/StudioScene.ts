@@ -9,6 +9,7 @@ import type {
   SpeciesId,
   SpeciesInstance,
 } from '../engine/types';
+import { BouquetLetterExperience } from './BouquetLetterExperience';
 import {
   createStudioFilters,
   getNextFilterIndex,
@@ -81,6 +82,7 @@ export class StudioScene {
   private activeInstance: SpeciesInstance | null = null;
   private activeSpeciesId: SpeciesId | null = null;
   private activeBouquet: BouquetAssembly | null = null;
+  private activeLetter: BouquetLetterExperience | null = null;
   private readonly filters: StudioFilter[];
   private activeFilterIndex = 0;
   private viewportWidth = 1;
@@ -262,8 +264,13 @@ export class StudioScene {
   ): void {
     const { preserveOrbitAngle = false, preserveDistance = false } = options;
     const { width, height } = this.getViewportSize();
+    const aspect = width / Math.max(1, height);
     const isNarrow = this.isNarrowViewport(width, height);
-    const distScale = isNarrow ? 1.28 : 1.0;
+    // Scale distance smoothly with portrait aspect ratio so wide blooms (Sunflower,
+    // Stargazer) keep clean left/right margins on narrow phones without clipping
+    const distScale = isNarrow
+      ? Math.min(1.62, Math.max(1.24, 0.78 / Math.max(0.42, aspect)))
+      : 1.0;
 
     const minDistance = Math.min(2.2, framing.minDistance);
     const maxDistance = Math.max(14.5, framing.maxDistance) * distScale;
@@ -313,9 +320,14 @@ export class StudioScene {
   }
 
   /**
-   * Disposes any active BouquetAssembly currently mounted on the stage.
+   * Disposes any active BouquetAssembly (and attached letter sequence) currently mounted.
    */
   clearBouquet(): void {
+    if (this.activeLetter) {
+      this.activeLetter.dispose();
+      this.activeLetter = null;
+      this.controls.enabled = true;
+    }
     if (this.activeBouquet) {
       this.activeBouquet.dispose();
       this.activeBouquet = null;
@@ -379,6 +391,11 @@ export class StudioScene {
    */
   mountBouquet(bouquet: BouquetAssembly, centeredShowcase = false): void {
     this.clearSingleFlower();
+    if (this.activeLetter) {
+      this.activeLetter.dispose();
+      this.activeLetter = null;
+      this.controls.enabled = true;
+    }
     if (this.activeBouquet && this.activeBouquet !== bouquet) {
       this.activeBouquet.dispose();
     }
@@ -387,6 +404,50 @@ export class StudioScene {
       this.scene.add(bouquet.group);
     }
     this.frameBouquet(centeredShowcase, false);
+  }
+
+  /**
+   * Mounts a shared Viewer Mode bouquet fronted by the interactive sealed letter
+   * -> wax heart break -> stationery typewriter -> particle dissolve reveal.
+   */
+  mountBouquetWithLetter(
+    bouquet: BouquetAssembly,
+    letterText: string,
+    overlayHost: HTMLElement
+  ): void {
+    this.mountBouquet(bouquet, true);
+    this.controls.enabled = false;
+    this.controls.autoRotate = false;
+
+    this.activeLetter = new BouquetLetterExperience({
+      scene: this.scene,
+      camera: this.camera,
+      renderer: this.renderer,
+      overlayHost,
+      bouquet,
+      letterText,
+      filterId: this.getActiveFilter().id,
+      prewarmRender: () => {
+        const activeFilter = this.filters[this.activeFilterIndex];
+        const cameraDistance = this.camera.position.distanceTo(this.controls.target);
+        activeFilter.render(
+          this.renderer,
+          this.scene,
+          this.camera,
+          this.viewportWidth,
+          this.viewportHeight,
+          this.dpr,
+          cameraDistance
+        );
+      },
+      onComplete: () => {
+        this.activeLetter = null;
+        if (!this.isDisposed) {
+          this.controls.enabled = true;
+          this.controls.autoRotate = true;
+        }
+      },
+    });
   }
 
   /**
@@ -430,10 +491,15 @@ export class StudioScene {
     const tick = (nowMs: number) => {
       if (this.isDisposed) return;
       this.animFrameId = window.requestAnimationFrame(tick);
-      if (this.activeBouquet) {
-        this.activeBouquet.updatePreviewAnimation(nowMs * 0.001);
+      const nowSec = nowMs * 0.001;
+      if (this.activeLetter) {
+        this.activeLetter.update(nowSec, this.viewportWidth, this.viewportHeight, this.dpr);
+      } else {
+        if (this.activeBouquet) {
+          this.activeBouquet.updatePreviewAnimation(nowSec);
+        }
+        this.controls.update();
       }
-      this.controls.update();
       const activeFilter = this.filters[this.activeFilterIndex];
       const cameraDistance = this.camera.position.distanceTo(this.controls.target);
       activeFilter.render(

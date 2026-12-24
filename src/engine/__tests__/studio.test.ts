@@ -16,6 +16,7 @@ import { MAX_BOUQUET_FLOWERS } from '../bouquet/layout';
 import {
   buildBouquetShareUrl,
   buildShareUrl,
+  decodeBouquetPayload,
   decodeBouquetPayloadFromSearch,
   decodeBouquetStateFromSearch,
   decodeBouquetToken,
@@ -24,6 +25,8 @@ import {
   decodeFlowerToken,
   encodeBouquetState,
   encodeFlowerState,
+  MAX_BOUQUET_LETTER_LENGTH,
+  normalizeBouquetLetter,
   parseFlowerFromUserInput,
 } from '../../utils/share';
 import { createStudioFilters, getNextFilterIndex } from '../../scene/filters';
@@ -605,5 +608,67 @@ describe('Bouquet Mode: 3D bounding-box packing solver, URL parser, and ?b= shar
     expect(legacyV1Bouquet).not.toBeNull();
     expect(legacyV1Bouquet!.filterId).toBe('normal');
     expect(legacyV1Bouquet!.flowers).toHaveLength(7);
+  });
+
+  it('compactly embeds and validates optional bouquet letter notes in ?b= URLs', () => {
+    const roseState = {
+      species: roseSpecies.id,
+      seed: 1991,
+      params: getDefaultParams(roseSpecies),
+    };
+    const orchidState = {
+      species: orchidSpecies.id,
+      seed: 2026,
+      params: getDefaultParams(orchidSpecies),
+    };
+
+    // Empty or whitespace-only letters emit the exact same compact v2 token with no letter field
+    const baseToken = encodeBouquetState([roseState], 'ascii');
+    const blankToken = encodeBouquetState([roseState], 'ascii', '   \n\t  ');
+    expect(blankToken).toBe(baseToken);
+    expect(decodeBouquetPayload(blankToken)?.letter).toBeUndefined();
+
+    // Multiline stationery English note packs tightly with 6-bit codec & masks plaintext in the URL
+    const note = "If I could give you one thing,\nI'd let you see yourself\nthe way I do.";
+    const letterUrl = buildBouquetShareUrl(
+      [roseState, orchidState],
+      'https://example.github.io/Flora/',
+      'ascii',
+      note
+    );
+    const letterToken = new URL(letterUrl).searchParams.get('b')!;
+    expect(letterToken.includes('give')).toBe(false);
+    expect(letterToken.length).toBeLessThan(180);
+
+    const decoded = decodeBouquetPayloadFromSearch(new URL(letterUrl).search);
+    expect(decoded).toEqual({
+      flowers: [roseState, orchidState],
+      filterId: 'ascii',
+      letter: note,
+    });
+
+    // Full Unicode + accented Italian + emoji note automatically selects UTF-8 codec losslessly
+    const unicodeNote = 'Per te, sempre ❤️\nUn piccolo bouquet 🌹 (2026)';
+    const unicodeUrl = buildBouquetShareUrl(
+      [roseState],
+      'https://example.github.io/Flora/',
+      'film',
+      unicodeNote
+    );
+    const decodedUnicode = decodeBouquetPayloadFromSearch(new URL(unicodeUrl).search);
+    expect(decodedUnicode).toEqual({
+      flowers: [roseState],
+      filterId: 'film',
+      letter: unicodeNote,
+    });
+
+    // Over-long text is safely clamped to MAX_BOUQUET_LETTER_LENGTH and control chars stripped
+    const noisyLong = `\u0007${'a'.repeat(MAX_BOUQUET_LETTER_LENGTH + 40)}\u0000`;
+    expect(normalizeBouquetLetter(noisyLong)).toHaveLength(MAX_BOUQUET_LETTER_LENGTH);
+    const cappedToken = encodeBouquetState([roseState], 'normal', noisyLong);
+    expect(decodeBouquetPayload(cappedToken)?.letter).toHaveLength(MAX_BOUQUET_LETTER_LENGTH);
+
+    // Corrupted/truncated v3 letter tokens fail safely to null
+    expect(decodeBouquetPayload(letterToken.slice(0, -4))).toBeNull();
   });
 });

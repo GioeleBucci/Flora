@@ -1,7 +1,11 @@
 import { MAX_BOUQUET_FLOWERS } from '../engine/bouquet/layout';
 import { getSpeciesById, SPECIES_LIST } from '../engine/registry';
 import type { FlowerState, SpeciesId } from '../engine/types';
-import { parseFlowerFromUserInput } from '../utils/share';
+import {
+  MAX_BOUQUET_LETTER_LENGTH,
+  normalizeBouquetLetter,
+  parseFlowerFromUserInput,
+} from '../utils/share';
 import { createSpeciesLineartIcon } from './speciesIcons';
 
 export interface BouquetDockCallbacks {
@@ -10,6 +14,7 @@ export interface BouquetDockCallbacks {
   onClearStaged: () => void;
   onAdd: () => void;
   onFinish: () => void;
+  onSaveLetter: (letter: string) => void;
   onShareBouquet: () => Promise<boolean>;
   onNewBouquet: () => void;
 }
@@ -19,6 +24,27 @@ export interface BouquetDockViewState {
   stagedSpecies: SpeciesId | null;
   stagedSource: 'species' | 'url' | null;
   isFinished: boolean;
+  letter: string;
+}
+
+function createLetterIconSvg(): SVGSVGElement {
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(svgNS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '16');
+  svg.setAttribute('height', '16');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.5');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.classList.add('bouquet-letter-svg');
+  svg.innerHTML = `
+    <rect x="2.75" y="5.25" width="18.5" height="13.5" rx="1.8" />
+    <path d="M3.4 6.2 L12 12.6 L20.6 6.2" />
+  `;
+  return svg;
 }
 
 /**
@@ -33,6 +59,8 @@ export interface BouquetDockViewState {
  */
 export class BouquetDock {
   readonly element: HTMLElement;
+  /** Fullscreen modal mounted outside the transformed dock container */
+  readonly modalElement: HTMLElement;
 
   private readonly builderView: HTMLElement;
   private readonly finishedView: HTMLElement;
@@ -41,8 +69,10 @@ export class BouquetDock {
   private readonly urlStatus: HTMLElement;
   private readonly addBtn: HTMLButtonElement;
   private readonly finishBtn: HTMLButtonElement;
+  private readonly letterBtn: HTMLButtonElement;
   private readonly shareBtn: HTMLButtonElement;
-  private readonly finishedMeta: HTMLElement;
+  private readonly letterTextarea: HTMLTextAreaElement;
+  private readonly letterCount: HTMLElement;
 
   private readonly callbacks: BouquetDockCallbacks;
   private shareFeedbackTimer: number | null = null;
@@ -51,6 +81,7 @@ export class BouquetDock {
     stagedSpecies: null,
     stagedSource: null,
     isFinished: false,
+    letter: '',
   };
 
   constructor(callbacks: BouquetDockCallbacks) {
@@ -149,11 +180,25 @@ export class BouquetDock {
     this.finishedView.className = 'bouquet-finished';
     this.finishedView.hidden = true;
 
-    this.finishedMeta = document.createElement('span');
-    this.finishedMeta.className = 'bouquet-finished-meta';
-
     const finishedActions = document.createElement('div');
     finishedActions.className = 'bouquet-finished-actions';
+
+    this.letterBtn = document.createElement('button');
+    this.letterBtn.type = 'button';
+    this.letterBtn.className = 'bouquet-letter-btn';
+    this.letterBtn.title = 'Add a letter note';
+    this.letterBtn.setAttribute('aria-label', 'Add a letter note');
+    this.letterBtn.appendChild(createLetterIconSvg());
+
+    const letterDot = document.createElement('span');
+    letterDot.className = 'bouquet-letter-dot';
+    letterDot.setAttribute('aria-hidden', 'true');
+    this.letterBtn.appendChild(letterDot);
+
+    this.letterBtn.addEventListener('click', () => {
+      if (!this.viewState.isFinished) return;
+      this.openLetterModal();
+    });
 
     this.shareBtn = document.createElement('button');
     this.shareBtn.type = 'button';
@@ -169,19 +214,117 @@ export class BouquetDock {
     newBtn.className = 'action-btn';
     newBtn.textContent = 'NEW BOUQUET';
     newBtn.addEventListener('click', () => {
+      this.closeLetterModal();
       this.clearUrlField();
       this.callbacks.onNewBouquet();
     });
 
-    finishedActions.append(this.shareBtn, newBtn);
-    this.finishedView.append(this.finishedMeta, finishedActions);
+    finishedActions.append(this.letterBtn, this.shareBtn, newBtn);
+    this.finishedView.append(finishedActions);
 
     this.element.append(this.builderView, this.finishedView);
+
+    // === MINIMAL LETTER COMPOSER MODAL ===
+    this.modalElement = document.createElement('div');
+    this.modalElement.className = 'letter-modal';
+    this.modalElement.hidden = true;
+    this.modalElement.setAttribute('role', 'dialog');
+    this.modalElement.setAttribute('aria-modal', 'true');
+    this.modalElement.setAttribute('aria-label', 'Bouquet letter note');
+
+    const modalCard = document.createElement('div');
+    modalCard.className = 'letter-modal-card';
+
+    const modalHeader = document.createElement('div');
+    modalHeader.className = 'letter-modal-header';
+
+    const modalTitle = document.createElement('span');
+    modalTitle.className = 'letter-modal-title';
+    modalTitle.textContent = 'LETTER';
+
+    this.letterCount = document.createElement('span');
+    this.letterCount.className = 'letter-modal-count';
+    this.letterCount.textContent = `0 / ${MAX_BOUQUET_LETTER_LENGTH}`;
+
+    modalHeader.append(modalTitle, this.letterCount);
+
+    this.letterTextarea = document.createElement('textarea');
+    this.letterTextarea.className = 'letter-modal-textarea';
+    this.letterTextarea.rows = 5;
+    this.letterTextarea.maxLength = MAX_BOUQUET_LETTER_LENGTH;
+    this.letterTextarea.placeholder = 'Write a short note...';
+    this.letterTextarea.setAttribute('aria-label', 'Letter message');
+    this.letterTextarea.addEventListener('input', () => this.updateLetterCount());
+    this.letterTextarea.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        this.closeLetterModal();
+      } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        this.commitLetterModal();
+      }
+    });
+
+    const modalActions = document.createElement('div');
+    modalActions.className = 'letter-modal-actions';
+
+    const discardBtn = document.createElement('button');
+    discardBtn.type = 'button';
+    discardBtn.className = 'bouquet-btn letter-modal-discard';
+    discardBtn.textContent = 'DISCARD';
+    discardBtn.addEventListener('click', () => this.closeLetterModal());
+
+    const saveBtn = document.createElement('button');
+    saveBtn.type = 'button';
+    saveBtn.className = 'bouquet-btn bouquet-btn-finish letter-modal-save';
+    saveBtn.textContent = 'SAVE';
+    saveBtn.addEventListener('click', () => this.commitLetterModal());
+
+    modalActions.append(discardBtn, saveBtn);
+    modalCard.append(modalHeader, this.letterTextarea, modalActions);
+    this.modalElement.appendChild(modalCard);
+
+    this.modalElement.addEventListener('click', (e) => {
+      if (e.target === this.modalElement) {
+        this.closeLetterModal();
+      }
+    });
+
     this.sync(this.viewState);
   }
 
   setVisible(visible: boolean): void {
     this.element.hidden = !visible;
+    if (!visible) {
+      this.closeLetterModal();
+    }
+  }
+
+  openLetterModal(): void {
+    this.letterTextarea.value = this.viewState.letter;
+    this.updateLetterCount();
+    this.modalElement.hidden = false;
+    window.requestAnimationFrame(() => {
+      this.letterTextarea.focus();
+      const end = this.letterTextarea.value.length;
+      this.letterTextarea.setSelectionRange(end, end);
+    });
+  }
+
+  closeLetterModal(): void {
+    this.modalElement.hidden = true;
+  }
+
+  private commitLetterModal(): void {
+    const normalized = normalizeBouquetLetter(this.letterTextarea.value);
+    this.closeLetterModal();
+    this.callbacks.onSaveLetter(normalized);
+  }
+
+  private updateLetterCount(): void {
+    const count = Array.from(this.letterTextarea.value).length;
+    this.letterCount.textContent = `${count} / ${MAX_BOUQUET_LETTER_LENGTH}`;
+    this.letterCount.classList.toggle('is-near-limit', count >= MAX_BOUQUET_LETTER_LENGTH - 20);
   }
 
   clearUrlField(): void {
@@ -200,10 +343,17 @@ export class BouquetDock {
     this.element.classList.toggle('is-finished', next.isFinished);
 
     if (next.isFinished) {
-      const noun = next.committedCount === 1 ? 'flower' : 'flowers';
-      this.finishedMeta.textContent = `${next.committedCount} ${noun}`;
+      const hasLetter = next.letter.length > 0;
+      this.letterBtn.classList.toggle('is-has-letter', hasLetter);
+      this.letterBtn.title = hasLetter ? 'Edit letter note' : 'Add a letter note';
+      this.letterBtn.setAttribute(
+        'aria-label',
+        hasLetter ? 'Edit letter note' : 'Add a letter note'
+      );
       return;
     }
+
+    this.closeLetterModal();
 
     // Highlight active staged species icon & lock when bouquet hits capacity
     for (const [speciesId, btn] of this.iconButtons) {
@@ -282,6 +432,7 @@ export class BouquetDock {
     if (this.shareFeedbackTimer !== null) {
       window.clearTimeout(this.shareFeedbackTimer);
     }
+    this.modalElement.remove();
     this.element.remove();
   }
 }

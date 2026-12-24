@@ -78,7 +78,11 @@ function bootstrap(): void {
     for (const flowerState of sharedBouquet.flowers) {
       bouquet.addCommittedFlower(flowerState);
     }
-    studio.mountBouquet(bouquet, true);
+    if (sharedBouquet.letter) {
+      studio.mountBouquetWithLetter(bouquet, sharedBouquet.letter, appRoot);
+    } else {
+      studio.mountBouquet(bouquet, true);
+    }
     return;
   }
 
@@ -127,6 +131,7 @@ function bootstrap(): void {
   let bouquetAssembly: BouquetAssembly | null = null;
   let savedBouquetFlowers: FlowerState[] = [];
   let bouquetFinished = false;
+  let bouquetLetter = '';
   let stagedSource: 'species' | 'url' | null = null;
 
   const syncBouquetDock = (): void => {
@@ -139,6 +144,7 @@ function bootstrap(): void {
       stagedSpecies: staged ? staged.species : null,
       stagedSource: staged ? stagedSource : null,
       isFinished: bouquetFinished,
+      letter: bouquetLetter,
     });
   };
 
@@ -285,6 +291,10 @@ function bootstrap(): void {
 
       syncBouquetDock();
     },
+    onSaveLetter: (letter: string) => {
+      bouquetLetter = letter;
+      syncBouquetDock();
+    },
     onShareBouquet: async () => {
       const flowers = bouquetAssembly
         ? bouquetAssembly.getCommittedStates()
@@ -293,7 +303,8 @@ function bootstrap(): void {
       const url = buildBouquetShareUrl(
         flowers,
         window.location.href,
-        studio.getActiveFilter().id
+        studio.getActiveFilter().id,
+        bouquetLetter
       );
       return copyTextToClipboard(url);
     },
@@ -302,6 +313,7 @@ function bootstrap(): void {
       bouquetAssembly.clearAll();
       savedBouquetFlowers = [];
       bouquetFinished = false;
+      bouquetLetter = '';
       stagedSource = null;
       bouquetDock.clearUrlField();
       studio.frameBouquet(false, false);
@@ -311,6 +323,7 @@ function bootstrap(): void {
 
   bouquetDock.setVisible(false);
   appRoot.appendChild(bouquetDock.element);
+  appRoot.appendChild(bouquetDock.modalElement);
 
   const modeToggle = new ModeToggle(activeMode, {
     onSelectMode: (mode: AppMode) => {
