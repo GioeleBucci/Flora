@@ -1114,9 +1114,9 @@ export class BouquetLetterExperience {
   };
 
   /**
-   * Aligns the 3D envelope assembly cleanly at the center of the camera frustum
-   * so it frames identically on mobile phones and desktop monitors with zero jump
-   * when dissolving into the 3D bouquet behind it.
+   * Aligns the 3D envelope assembly dead-center on the camera's optical axis so it
+   * stays symmetrically centered horizontally & vertically on narrow mobile phones
+   * and desktop monitors regardless of asymmetric bouquet bounding boxes.
    */
   private alignToCamera(viewportWidth: number, viewportHeight: number): void {
     this.camera.updateMatrixWorld();
@@ -1128,12 +1128,15 @@ export class BouquetLetterExperience {
     const aspect = viewportWidth / Math.max(1, viewportHeight);
     const visW = visH * aspect;
 
-    // Fit generously on portrait phones (~68% width) and poised on desktop (~33% height)
+    // Fit generously on portrait phones (~72% width, symmetric 14% margins) and poised on desktop
     const maxW = aspect < 0.85 ? visW * 0.72 : Math.min(visW * 0.36, visH * 0.52);
     const maxH = visH * 0.34;
     this.envelopeScale = Math.min(maxW / ENV_W, maxH / ENV_H);
 
-    this.rootGroup.position.copy(boxCenter);
+    this.camForward.set(0, 0, -1).applyQuaternion(this.camera.quaternion);
+    this.rootGroup.position
+      .copy(this.camera.position)
+      .addScaledVector(this.camForward, dist);
     this.rootGroup.quaternion.copy(this.camera.quaternion);
     this.rootGroup.scale.setScalar(this.envelopeScale);
   }
